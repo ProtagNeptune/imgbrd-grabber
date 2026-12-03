@@ -794,3 +794,18 @@ jobs:
           allowUpdates: true
           draft: true
           artifacts: Grabber_*
+
+  testing:
+    name: Testing release
+    needs: [linux, macos, windows, android]
+    # Publish the builds that succeeded, even if other platforms failed
+    if: ${{ !cancelled() && github.repository != 'Bionus/imgbrd-grabber' && github.event_name == 'push' && github.ref == 'refs/heads/testing' && contains(needs.*.result, 'success') }}
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/testing-release.yml
+    with:
+      linux: ${{ needs.linux.result }}
+      macos: ${{ needs.macos.result }}
+      windows: ${{ needs.windows.result }}
+      android: ${{ needs.android.result }}
