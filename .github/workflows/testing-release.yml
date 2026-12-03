@@ -1,0 +1,153 @@
+name: Testing release
+
+# Publishes the builds of the fork's "testing" branch as the "Testing" release (tag "build"), marked as latest.
+# Called by the "Build" workflow after a push to "testing", reusing the artifacts of that run.
+# Only the platforms whose build succeeded are published; the others are listed as missing.
+
+on:
+  workflow_call:
+    inputs:
+      linux:
+        description: Result of the Linux build job
+        type: string
+        required: true
+      macos:
+        description: Result of the macOS build job
+        type: string
+        required: true
+      windows:
+        description: Result of the Windows build job
+        type: string
+        required: true
+      android:
+        description: Result of the Android build job
+        type: string
+        required: true
+
+jobs:
+  release:
+    name: Upload to GitHub releases
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+      actions: read
+
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      SHA: ${{ github.sha }}
+      RUN_ID: ${{ github.run_id }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+    steps:
+      # Never publish an outdated build, e.g. when re-running an old run after a newer push
+      - name: Check that the build is still the head of "testing"
+        id: check
+        run: |
+          HEAD_SHA=$(gh api "repos/$GH_REPO/git/ref/heads/testing" --jq '.object.sha')
+          if [[ "$HEAD_SHA" != "$SHA" ]]; then
+            echo "::warning title=Outdated build::Not publishing: this run built $SHA, but testing is now at $HEAD_SHA. Re-run the latest Build of testing instead."
+            echo "current=false" >> $GITHUB_OUTPUT
+          else
+            echo "current=true" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Download artifacts
+        if: steps.check.outputs.current == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+
+      - name: Rename artifacts of successful builds
+        if: steps.check.outputs.current == 'true'
+        env:
+          LINUX: ${{ inputs.linux }}
+          MACOS: ${{ inputs.macos }}
+          WINDOWS: ${{ inputs.windows }}
+          ANDROID: ${{ inputs.android }}
+        run: |
+          MISSING=()
+          publish() { # <platform> <job result> <source> <destination>...
+            local platform=$1 result=$2
+            shift 2
+            if [[ "$result" != "success" ]]; then
+              MISSING+=("$platform $result")
+              return
+            fi
+            while [[ $# -gt 0 ]]; do
+              mv "$1" "$2"
+              shift 2
+            done
+          }
+          publish Linux "$LINUX" \
+            Grabber-x86_64.AppImage Grabber_testing-x86_64.AppImage \
+            Grabber-x86_64.AppImage.zsync Grabber_testing-x86_64.AppImage.zsync \
+            Grabber.tar.gz Grabber_testing.tar.gz
+          publish macOS "$MACOS" \
+            Grabber.dmg Grabber_testing.dmg
+          publish Windows "$WINDOWS" \
+            Grabber_x64.exe Grabber_testing_x64.exe \
+            Grabber_x64.zip Grabber_testing_x64.zip
+          publish Android "$ANDROID" \
+            Grabber.apk Grabber_testing.apk
+          ls -l Grabber_testing*
+          if [[ ${#MISSING[@]} -gt 0 ]]; then
+            printf '%s\n' "${MISSING[@]}" > missing.txt
+          fi
+
+      - name: Move the "build" tag to the built commit
+        if: steps.check.outputs.current == 'true'
+        run: |
+          if gh api "repos/$GH_REPO/git/ref/tags/build" > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/build" -f sha="$SHA" -F force=true > /dev/null
+          else
+            gh api -X POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/build" -f sha="$SHA" > /dev/null
+          fi
+
+      - name: Build release notes
+        if: steps.check.outputs.current == 'true'
+        run: |
+          # List the "Testing #<PR>" commits that the testing branch adds on top of develop
+          PRS=$(gh api "repos/$GH_REPO/compare/develop...$SHA" --jq '.commits[].commit.message | split("\n")[0]' \
+            | sed -n 's/^Testing #\([0-9]\+\).*/\1/p')
+          {
+            echo "Automated builds of the \`testing\` branch: \`develop\` plus the pull requests being tested."
+            echo "Automatically uploaded by GitHub actions, **use at your own risk**!"
+            echo
+            echo "**Head:** $SHA"
+            echo "**Date:** $(date +'%Y-%m-%d %H:%M:%S %Z')"
+            echo
+            if [[ -f missing.txt ]]; then
+              # Link each missing build to its job page, which shows the job's annotations
+              JOBS=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" --jq '.jobs[] | "\(.name)\t\(.html_url)"' || true)
+              echo "**Missing builds:**"
+              while read -r PLATFORM RESULT; do
+                URL=$(awk -F '\t' -v name="$PLATFORM" '$1 == name { print $2; exit }' <<< "$JOBS")
+                echo "- $PLATFORM ([$RESULT](${URL:-$RUN_URL}))"
+              done < missing.txt
+              echo
+            fi
+            if [[ -n "$PRS" ]]; then
+              echo "**Pull requests included:**"
+              for PR in $PRS; do
+                echo "- Bionus/imgbrd-grabber#$PR"
+              done
+            fi
+          } > body.md
+          cat body.md
+
+      - name: Publish the "Testing" release
+        if: steps.check.outputs.current == 'true'
+        uses: ncipollo/release-action@v1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          tag: build
+          name: Testing
+          allowUpdates: true
+          removeArtifacts: true
+          draft: false
+          prerelease: false
+          makeLatest: true
+          artifacts: Grabber_testing*
+          bodyFile: body.md
