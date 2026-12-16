@@ -8,6 +8,19 @@ describe("Gelbooru (0.2)", () => {
         describe("Details", () => {
             const parse = (src: string): IParsedDetails => source.apis.html.details!.parse(src, 200) as IParsedDetails;
 
+            it("returns the original file URL from a Rule34.xxx post", () => {
+                const url = "https://wimg.rule34.xxx//images/812/example.gif?12345";
+                const html = `<img src="https://wimg.rule34.xxx/thumbnails/812/thumbnail_example.jpg" />
+                    <img alt="post"
+                        src="${url}"
+                        id="image"
+                        onclick="Note.toggle();"
+                        width="798"
+                    />`;
+
+                expect(parse(html)).toMatchObject({ imageUrl: url });
+            });
+
             it("parses the default tag list", () => {
                 const tags = parse('<li class="tag-type-artist"><a href="#">?</a> <a href="index.php?page=post&amp;s=list&amp;tags=some_artist">some artist</a> <span class="tag-count">12</span></li>').tags;
                 expect(tags).toEqual([{ name: "some artist", type: "artist", count: 12 }]);

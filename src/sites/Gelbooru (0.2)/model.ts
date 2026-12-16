@@ -301,7 +301,7 @@ export const source: ISource = {
                     }
                     return {
                         tags,
-                        imageUrl: Grabber.regexToConst("url", '<img[^>]+src="([^"]+)"[^>]+onclick="Note\\.toggle\\(\\);"[^>]*/>', src),
+                        imageUrl: Grabber.regexToConst("url", '<img[^>]+src="(?<url>[^"]+)"[^>]+onclick="Note\\.toggle\\(\\);"[^>]*/>', src),
                         createdAt: parseDetailsDate(src),
                         source: src.match(/>Source:\s*<a href="([^"]+)"/i)?.[1],
                     };
