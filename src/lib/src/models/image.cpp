@@ -836,7 +836,7 @@ QString Image::convertFile(const QString &originalPath, QString &ext, const QStr
 		const bool doRemux = remux && FFmpeg::getVideoCodec(path) == QStringLiteral("vp9");
 		if ((doRemux || convert) && canWrite("mp4", overwrite)) {
 			path = doRemux
-				? FFmpeg::remux(path, "mp4", overwrite, true, timeout)
+				? FFmpeg::remux(path, "mp4", overwrite, true, timeout, convert)
 				: FFmpeg::convert(path, "mp4", overwrite, true, timeout);
 			ext = getExtension(path);
 		}
