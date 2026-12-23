@@ -116,6 +116,10 @@ void Site::loadConfig()
 	}
 
 	// Auth information
+	if (m_login != nullptr) {
+		m_login->deleteLater();
+		m_login = nullptr;
+	}
 	m_auth = nullptr;
 	const QString defType = m_settings->value("login/type", "url").toString();
 	if (defType != "disabled") {
@@ -125,10 +129,10 @@ void Site::loadConfig()
 		} else if (!auths.isEmpty()) {
 			m_auth = auths.first();
 		}
-		if (m_login != nullptr) {
-			m_login->deleteLater();
-		}
 		m_login = LoginFactory::build(this, m_auth, m_manager);
+		if (m_login != nullptr) {
+			m_login->setParent(this);
+		}
 	}
 
 	// Cookies

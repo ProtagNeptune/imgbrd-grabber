@@ -40,6 +40,9 @@ class WebViewWindow : public QDialog
 		 */
 		explicit WebViewWindow(Site *site, QStringList cookies, QWidget *parent = nullptr);
 
+		/// Open a private sign-in page without importing or saving site cookies.
+		WebViewWindow(const QUrl &url, const QString &callbackScheme, const QString &acceptLanguage, QWidget *parent);
+
 		/**
 		 * Destroys this window.
 		 */
@@ -52,6 +55,7 @@ class WebViewWindow : public QDialog
 		 * @param cookieName The name of the cookie that was found
 		 */
 		void cookieFound(const QString &cookieName);
+		void authorizationCallback(const QUrl &origin, const QUrl &url);
 
 	private:
 		void setupChallenge(const QUrl &url);
