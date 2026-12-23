@@ -40,6 +40,7 @@ Profile::Profile(QString path)
 	: m_path(std::move(path)), m_urlDownloaderManager(nullptr)
 {
 	m_settings = new QSettings(m_path + "/settings.ini", QSettings::IniFormat);
+	Logger::getInstance().setAnonymizeLogs(m_settings->value("anonymizeLogs", false).toBool());
 
 	// Load auto-complete
 	QFile fileAutoComplete(savePath("words.txt", true, false));
@@ -115,6 +116,7 @@ Profile::Profile(QString path)
 void Profile::reload()
 {
 	reload(false);
+	Logger::getInstance().setAnonymizeLogs(m_settings->value("anonymizeLogs", false).toBool());
 }
 void Profile::reload(bool init)
 {
