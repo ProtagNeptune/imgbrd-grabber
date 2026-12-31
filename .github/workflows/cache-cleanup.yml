@@ -27,7 +27,7 @@ jobs:
           set -o pipefail
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100" | jq -r '
             "-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z$" as $time
-            | [.[].actions_caches[] | select(.key | test("^s?ccache-.*" + $time))]
+            | [.[].actions_caches[] | select(.key | test("^s?ccache-[A-Za-z0-9_-]+" + $time))]
             | group_by([.ref, (.key | sub($time; ""))])
             | map(sort_by(.created_at) | .[:-1][])
             | .[] | "\(.id) \(.size_in_bytes / 1e6 | floor) \(.ref) \(.key)"' > old.txt
